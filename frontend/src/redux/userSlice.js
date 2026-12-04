@@ -1,4 +1,4 @@
-
+//Redus toolkit used for user authentication and state management.
 import {  createSlice } from "@reduxjs/toolkit";
 
 
@@ -14,13 +14,13 @@ const authSlice = createSlice({
   },
 
   reducers: {
-    setUser: (state, action) => {
-      state.user = action.payload;
+    setUser: (state, action) => { // Set the user data in the state when the user logs in or fetches their profile.
+      state.user = action.payload; 
       state.loading = false;
       state.error = null;
     },
 
-    clearUser: (state) => {
+    clearUser: (state) => { // Clear the user data from the state when the user logs out.
       state.user = null;
       state.loading = false;
       state.error = null;
