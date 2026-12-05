@@ -1,93 +1,123 @@
-import { app } from "../configs/firebase.js"
-import { getAuth } from "firebase-admin/auth"
-import User from "../models/user.model.js"
-import jwt from "jsonwebtoken"
-import dotenv from "dotenv"
-dotenv.config()
+import { getAuth } from "firebase-admin/auth";
+import jwt from "jsonwebtoken";
+import User from "../models/user.model.js";
+import { app } from "../configs/firebase.js";
+
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: false,
+  sameSite: "strict",
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+};
 
 export const login = async (req, res) => {
-    try {
-        const { token:firebaseToken } = req.body
+  try {
+    const { token: firebaseToken } = req.body;
 
-        if(!firebaseToken) {
-            return res.status(400).json({
-                success: false,
-                message: "Firebase token is required."
-            });
-        }
-
-        const decoded = await getAuth(app).verifyIdToken(firebaseToken) //it is the decoded value , we can use .uid .name to access it.(data of user)
-
-        let user = await User.findOne({
-            firebaseUid: decoded.uid
-        })
-
-        if (!user) {
-            user = await User.create({
-                firebaseUid: decoded.uid,
-                name: decoded.name,
-                email: decoded.email,
-                profilePicture: decoded.picture
-            })
-        }
-
-        const token = await jwt.sign({userId : user._id}, process.env.JWT_SECRET, { expiresIn: "7D" })
-
-        res.cookie("token", token, {
-            httpOnly: true,
-            secure: false, // Set to true if using HTTPS
-            sameSite: "strict",
-            maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
-        });
-
-        return res.status(200).json(user);
-    } catch (error) {
-        return res.status(500).json({
-            success: false,
-            message: "Login auth error.",
-            error: error.message
-        });
+    if (!firebaseToken) {
+      return res.status(401).json({
+        success: false,
+        message: "Firebase ID token is required.",
+      });
     }
-}
+
+    const decoded = await getAuth(app).verifyIdToken(firebaseToken);
+
+    if (!decoded.uid || !decoded.email) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid Firebase user information.",
+      });
+    }
+
+    const user = await User.findOneAndUpdate(
+      { firebaseUid: decoded.uid },
+      {
+        $set: { // Update user information if it exists
+          name: decoded.name || "User",
+          email: decoded.email.toLowerCase(),
+          profilePicture: decoded.picture || "",
+        },
+        $setOnInsert: { // Set firebaseUid only when creating a new user
+          firebaseUid: decoded.uid,
+        },
+      },
+      {
+        returnDocument: "after",
+        upsert: true, // Create a new user if it doesn't exist
+        runValidators: true,
+      }
+    );
+
+  
+
+    if (!process.env.JWT_SECRET) {
+      throw new Error("JWT_SECRET is missing.");
+    }
+
+    const jwtToken = jwt.sign(
+      { userId: user._id.toString() },
+      process.env.JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    res.cookie("token", jwtToken, cookieOptions);
+
+    return res.status(200).json({
+      success: true,
+      message: "Login successful.",
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        profilePicture: user.profilePicture,
+      },
+    });
+  } catch (error) {
+    console.error("Login error:", error.message);
+
+   
+    return res.status(500).json({
+      success: false,
+      message: "Login failed.",
+    });
+  }
+};
 
 export const logout = async (req, res) => {
-    try{
-        res.clearCookie("token", {
-            httpOnly: true,
-            secure: false, // Set to true if using HTTPS
-            sameSite: "strict"
-        });
+  res.clearCookie("token", {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/",
+  });
 
-        return res.status(200).json({
-            success: true,
-            message: "Logged out successfully."
-        });
-    }catch(error){
-        return res.status(500).json({
-            success: false,
-            message: "Logout error.",
-            error: error.message
-        });
-    }
-} 
+  return res.status(200).json({
+    success: true,
+    message: "Logout successful.",
+  });
+};
 
 export const me = async (req, res) => {
-    try {
-        const user = req.user;
+  try {
+    return res.status(200).json({
+      success: true,
+      user: {
+        id: req.user._id,
+        firebaseUid: req.user.firebaseUid,
+        name: req.user.name,
+        email: req.user.email,
+        profilePicture: req.user.profilePicture,
+        credits:req.user.credits
+      },
+    });
+  } catch (error) {
+    console.error("Me controller error:", error.message);
 
-        if (!user) {
-            return res.status(404).json({
-                success: false,
-                message: "User not found."
-            });
-        }
-
-        return res.status(200).json(user);
-    } catch (error) {
-        return res.status(500).json({
-            success: false,
-            message: "Error fetching user data.",
-            error: error.message
-        });
-    }
-}
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch user.",
+    });
+  }
+};

@@ -1,9 +1,6 @@
 //Redus toolkit used for user authentication and state management.
 import {  createSlice } from "@reduxjs/toolkit";
 
-
-;
-
 const authSlice = createSlice({
   name: "auth",
 
