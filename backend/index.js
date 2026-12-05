@@ -5,6 +5,7 @@ import connectDb from "./configs/db.js";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import authRouter from "./routes/auth.route.js";
+import agentRouter from "./routes/agent.routes.js";
 
 const app = express();
 const PORT = process.env.PORT || 8000;
@@ -17,6 +18,7 @@ app.use(cors({
 app.use(cookieParser()); // Add this line to parse cookies
 
 app.use("/api/auth", authRouter);
+app.use("/api/agent", agentRouter);
 
 app.listen(PORT, () => {
     connectDb();

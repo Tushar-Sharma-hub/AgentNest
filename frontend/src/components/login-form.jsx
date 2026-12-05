@@ -37,7 +37,7 @@ export function LoginForm({ className, ...props }) {
       // Firebase Google Authentication
       const result = await signInWithPopup(auth, googleProvider);
 
-      // Firebase ID token
+      // Firebase ID token -> token have details about the user and can be verified by the backend
       const firebaseToken = await result.user.getIdToken();
 
       // Send token in request body to backend
