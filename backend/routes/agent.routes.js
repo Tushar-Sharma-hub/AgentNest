@@ -1,11 +1,25 @@
-import express from "express"
-import protect from "../middleware/protect.js"
+import express from "express";
 
-const agentRouter = express.Router()
+import {
+  createAgent,
+  getAgents,
+  getAgentById,
+  updateAgent,
+  deleteAgent,
+} from "../controllers/agent.controller.js";
+import  protect  from "../middleware/protect.js";
 
-agentRouter.post("/create", protect, createAgent)
-agentRouter.get("/all", protect, getAllAgents)
-agentRouter.get("/:id", protect, getAgentById)
-agentRouter.delete("/:id", protect, deleteAgent)
 
-export default agentRouter
+
+const agentRouter = express.Router();
+
+// All routes require authentication
+agentRouter.use(protect);
+
+agentRouter.post("/", createAgent);
+agentRouter.get("/", getAgents);
+agentRouter.get("/:id", getAgentById);
+agentRouter.put("/:id", updateAgent);
+agentRouter.delete("/:id", deleteAgent);
+
+export default agentRouter;

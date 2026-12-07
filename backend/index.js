@@ -18,7 +18,7 @@ app.use(cors({
 app.use(cookieParser()); // Add this line to parse cookies
 
 app.use("/api/auth", authRouter);
-app.use("/api/agent", agentRouter);
+app.use("/api/agents", agentRouter);
 
 app.listen(PORT, () => {
     connectDb();
