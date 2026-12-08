@@ -99,7 +99,7 @@ export const logout = async (req, res) => {
   });
 };
 
-export const me = async (req, res) => {
+export const me = async (req, res) => { //if the user is authenticated, this will return the user information
   try {
     return res.status(200).json({
       success: true,
