@@ -5,8 +5,7 @@ export const sendMessageApi = async ({ message, threadId }) => {
     message,
     ...(threadId ? { threadId } : {}),
   });
-
-  return response.data.data;
+  return response.data;
 };
 
 export const agentChat = async ({ message, threadId, agentId }) => {

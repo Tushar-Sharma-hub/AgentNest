@@ -305,7 +305,9 @@ export default function Home() {
 
       setMessages((previous) => [...previous, {
         role: "assistant",
-        content: normalizeAssistantReply(response?.reply ?? response?.message ?? "Done."),
+        content: normalizeAssistantReply(
+          response?.reply ?? response?.message ?? response ?? "Done."
+        ),
       }]);
       clearSelectedImage();
     } catch (error) {
