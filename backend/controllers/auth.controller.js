@@ -56,13 +56,13 @@ export const login = async (req, res) => {
       throw new Error("JWT_SECRET is missing.");
     }
 
-    const jwtToken = jwt.sign(
+    const jwtToken = jwt.sign( //this will create a jwt token with the user id and sign it with the secret key
       { userId: user._id.toString() },
       process.env.JWT_SECRET,
       { expiresIn: "7d" }
     );
 
-    res.cookie("token", jwtToken, cookieOptions);
+    res.cookie("token", jwtToken, cookieOptions); // Set the JWT token in a cookie
 
     return res.status(200).json({
       success: true,
