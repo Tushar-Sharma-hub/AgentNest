@@ -6,7 +6,8 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import authRouter from "./routes/auth.route.js";
 import agentRouter from "./routes/agent.routes.js";
-import chatRouter from "./models/chat.route.js";
+import chatRouter from "./routes/chat.route.js";
+import { getMCPTools } from "./mcp/langgraph-mcp.js";
 
 const app = express();
 const PORT = process.env.PORT || 8000;
