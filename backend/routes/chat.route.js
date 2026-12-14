@@ -6,6 +6,6 @@ import { agentChat, chat } from "../controllers/chat.controller.js";
 const chatRouter = express.Router();
 
 chatRouter.post("/", protect, chat);
-chatRouter.post("/", protect, agentChat);
+chatRouter.post("/agent", protect, agentChat);
  
 export default chatRouter;
