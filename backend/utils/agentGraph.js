@@ -4,26 +4,34 @@ import { ToolNode } from "@langchain/langgraph/prebuilt"
 import { MongoDBSaver } from "@langchain/langgraph-checkpoint-mongodb"; //checkPointer to save the state of the graph to mongodb
 import { MongoClient } from "mongodb";
 import dotenv from "dotenv";
+import { getMCPTools } from "../mcp/langgraph-mcp";
 dotenv.config();
 
 const llm = new ChatGroq({
-    model: "openai/gpt-oss-120b",
-    temperature: 0,
-    maxTokens: undefined,
-    maxRetries: 2,
-    // other params...
+   model: "openai/gpt-oss-120b",
+   temperature: 0,
+   maxTokens: undefined,
+   maxRetries: 2,
+   // other params...
 })
 
 const client = new MongoClient(process.env.MONGODB_URI);
 const checkpointer = new MongoDBSaver({ client, dbName: "langgraph" });
 
-const currentDateTime = new Intl.DateTimeFormat("en-IN",{
-    timeZone: "Asia/Kolkata",
-    dateStyle:"full",
-    timeStyle:"long"
-}).format(new Date( ))
+export const createAgentGraph = async (agent, userId) => {
 
-const systemPrompt = `
+   const mcpTools = await getMCPTools()
+   console.log(mcpTools.map(tool=>tool.name))
+
+   const llmWithTools = llm.bindTools(mcpTools)
+
+   const currentDateTime = new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      dateStyle: "full",
+      timeStyle: "long"
+   }).format(new Date())
+
+   const systemPrompt = `
 ${agent.instructions || "You are AutoMate AI, a helpful personal assistant."}
 
 CURRENT DATE AND TIME:
@@ -113,35 +121,38 @@ GENERAL RULES:
 
 `
 
-const chatNode = async(state)=>{
-    const response = await llm.invoke(state.messages)
-    return {
-        messages: [ response ]
-    }
+   const chatNode = async (state) => {
+      const response = await llmWithTools.invoke(state.messages)
+      return {
+         messages: [response]
+      }
+   }
+
+   const toolNode = new ToolNode(mcpTools)
+
+   const actionApprovalNode = () => {
+
+   }
+
+   const routeAfterChat = () => {
+
+   }
+
+   const routeAfterApproval = () => {
+
+   }
+
+   const workflow = new StateGraph(MessagesAnnotation)
+      .addNode("chatNode", chatNode)
+      .addNode("tools", toolNode)
+      .addNode("actionApprovalNode", actionApprovalNode)
+      .addEdge("__start__", "chatNode")
+      .addConditionalEdges("chatNode", routeAfterChat)
+      .addEdge("tools", "chatNode")
+      .addConditionalEdges("actionApprovalNode", routeAfterApproval)
+      .addEdge("chatNode", "__end__")
+
+   const chatAgentGraph = workflow.compile({ checkpointer })
+
+   return chatAgentGraph
 }
-
-const toolNode= new ToolNode()
-
-const actionApprovalNode=()=>{
-
-}
-
-const routeAfterChat=()=>{
-
-}
-
-const routeAfterApproval=()=>{
-
-}
-
-const workflow= new StateGraph(MessagesAnnotation)
-.addNode("chatNode",chatNode)
-.addNode("tools",toolNode)
-.addNode("actionApprovalNode",actionApprovalNode)
-.addEdge("__start__","chatNode")
-.addConditionalEdges("chatNode",routeAfterChat)
-.addEdge("tools","chatNode")
-.addConditionalEdges("actionApprovalNode",routeAfterApproval)
-.addEdge("chatNode","__end__")
-
-const chatAgentGraph = workflow.compile({checkpointer})
