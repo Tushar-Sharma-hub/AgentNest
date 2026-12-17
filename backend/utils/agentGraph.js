@@ -177,7 +177,6 @@ GENERAL RULES:
       .addConditionalEdges("chatNode", routeAfterChat)
       .addEdge("tools", "chatNode")
       .addConditionalEdges("actionApprovalNode", routeAfterApproval)
-      .addEdge("chatNode", "__end__")
 
    const chatAgentGraph = workflow.compile({ checkpointer })
 

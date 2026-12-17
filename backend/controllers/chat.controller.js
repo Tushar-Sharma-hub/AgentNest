@@ -56,7 +56,7 @@ export const agentChat = async (req, res) => {
                 ]
             },
             {
-                configurable: { thread_id: threadId }
+                configurable: { thread_id: threadId },recursionLimit:15
             }
         );
 
