@@ -5,7 +5,7 @@ import { ArrowLeft, Bot, Check, Plus, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { createAgentApi } from "@/features/agents/agentApi";
+import { createAgentApi } from "@/features/agent";
 
 // ---------------- SENSE-STYLE DARK UI ----------------
 

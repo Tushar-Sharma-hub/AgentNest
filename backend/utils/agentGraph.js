@@ -4,7 +4,8 @@ import { ToolNode } from "@langchain/langgraph/prebuilt"
 import { MongoDBSaver } from "@langchain/langgraph-checkpoint-mongodb"; //checkPointer to save the state of the graph to mongodb
 import { MongoClient } from "mongodb";
 import dotenv from "dotenv";
-import { getMCPTools } from "../mcp/langgraph-mcp";
+import { getMCPTools } from "../mcp/langgraph-mcp.js";
+import { SystemMessage } from "@langchain/core/messages";
 dotenv.config();
 
 const llm = new ChatGroq({
@@ -21,9 +22,10 @@ const checkpointer = new MongoDBSaver({ client, dbName: "langgraph" });
 export const createAgentGraph = async (agent, userId) => {
 
    const mcpTools = await getMCPTools()
-   console.log(mcpTools.map(tool=>tool.name))
+   console.log(mcpTools.map(tool => tool.name))
 
    const llmWithTools = llm.bindTools(mcpTools)
+   const agentName = agent.name?.trim() || "AutoMate AI"
 
    const currentDateTime = new Intl.DateTimeFormat("en-IN", {
       timeZone: "Asia/Kolkata",
@@ -31,8 +33,15 @@ export const createAgentGraph = async (agent, userId) => {
       timeStyle: "long"
    }).format(new Date())
 
+   console.log(agent.instructions)
+
    const systemPrompt = `
 ${agent.instructions || "You are AutoMate AI, a helpful personal assistant."}
+
+AGENT IDENTITY:
+- Your name is ${JSON.stringify(agentName)}.
+- If asked who you are, identify yourself by this name as the user's AI assistant.
+- Do not identify yourself as ChatGPT or as a different assistant.
 
 CURRENT DATE AND TIME:
 - Current date and time in Asia/Kolkata: ${currentDateTime}
@@ -121,8 +130,18 @@ GENERAL RULES:
 
 `
 
+   const approvalTools = new Set([
+      "send_email",
+      "create_calender_event",
+      "publish_instagram_image",
+   ])
+
    const chatNode = async (state) => {
-      const response = await llmWithTools.invoke(state.messages)
+      const recentMessages=state.messages.slice(-4)
+      const response = await llmWithTools.invoke([
+         new SystemMessage(systemPrompt),
+         ...recentMessages
+      ])
       return {
          messages: [response]
       }
@@ -134,8 +153,16 @@ GENERAL RULES:
 
    }
 
-   const routeAfterChat = () => {
-
+   const routeAfterChat = (state) => {
+      const messages=state.messages || []
+      const lastMessage = messages[messages.length-1]
+      if(lastMessage.tool_calls?.length==0){
+         return "__end__"
+      }
+      const requiresApproval = lastMessage?.tool_calls?.some((call)=>(
+         approvalTools.has(call.name)
+      ))
+      return requiresApproval?"actionApprovalNode":"tools"
    }
 
    const routeAfterApproval = () => {

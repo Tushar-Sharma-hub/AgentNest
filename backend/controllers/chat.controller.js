@@ -1,5 +1,7 @@
 import chatGraph from "../utils/chatGraph.js";
 import { HumanMessage } from "@langchain/core/messages";
+import Agent from "../models/agent.model.js";
+import { createAgentGraph } from "../utils/agentGraph.js";
 
 export const chat =async(req,res)=>{
     try{
@@ -27,15 +29,19 @@ export const chat =async(req,res)=>{
 
 export const agentChat = async (req, res) => {
     try {
-        const { message, agent } = req.body;
+        const { message, agentId } = req.body;
 
-        if (!message) {
-            return res.status(400).json({ message: "message required" });
+        if (!message || !agentId) {
+            return res.status(400).json({ message: "message and agentId required" });
         }
+
+        console.log(agentId)
 
         const threadId = req.user._id.toString();
 
-        const existingAgent = await Agent.findOne({ name: agent });
+        const existingAgent = await Agent.findById(agentId);
+
+        console.log(existingAgent)
 
         if(!existingAgent){
             return res.status(400).json({message:"Agent not found."})
@@ -43,7 +49,7 @@ export const agentChat = async (req, res) => {
 
         const graph = await createAgentGraph(existingAgent, req.user._id);
 
-        const result = await graph.invoke(
+        const data = await graph.invoke(
             {
                 messages: [
                     new HumanMessage(message)
@@ -56,7 +62,7 @@ export const agentChat = async (req, res) => {
 
         const lastMessage = data.messages[data.messages.length - 1].content;
 
-        return res.status(200).json({ aiResponse: lastMessage });
+        return res.status(200).json(lastMessage);
 
     } catch (error) {
         return res.status(500).json({

@@ -5,7 +5,7 @@ import {
   LogOut, Mail, Plus, Settings, UserRound, Workflow, X, Trash2,
 } from "lucide-react";
 
-import { fetchAgentsApi } from "@/features/agents/agentApi";
+import { fetchAgentsApi } from "@/features/agent";
 import { sendMessageApi, agentChat, approveEmailApi } from "@/features/chat";
 import { logoutApi } from "@/features/auth.js";
 import { Button } from "@/components/ui/button";
@@ -289,7 +289,7 @@ export default function Home() {
 
       const agentId = selectedAgent?._id ?? selectedAgent?.id;
       const response = selectedAgent
-        ? await agentChat({ message, threadId, agentId })
+        ? await agentChat({ message,agentId })
         : await sendMessageApi({ message, threadId });
 
       const resolvedThreadId = response?.threadId ?? threadId;
@@ -320,7 +320,6 @@ export default function Home() {
       setChatLoading(false);
     }
   };
-console.log(currentUser)
   // Uses the existing resume/approval endpoint for email, calendar and Instagram interrupts.
   // Backend must resume the same LangGraph thread with Command({ resume: { approved } }).
   const handleApproval = async (approved) => {
