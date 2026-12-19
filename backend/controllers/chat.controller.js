@@ -37,8 +37,6 @@ export const agentChat = async (req, res) => {
 
         console.log(agentId)
 
-        const threadId = req.user._id.toString();
-
         const existingAgent = await Agent.findById(agentId);
 
         console.log(existingAgent)
@@ -46,6 +44,8 @@ export const agentChat = async (req, res) => {
         if(!existingAgent){
             return res.status(400).json({message:"Agent not found."})
         }
+
+        const threadId = `${req.user._id.toString()}:${existingAgent?._id}`;
 
         const graph = await createAgentGraph(existingAgent, req.user._id);
 

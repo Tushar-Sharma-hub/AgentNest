@@ -6,6 +6,7 @@ import { MongoClient } from "mongodb";
 import dotenv from "dotenv";
 import { getMCPTools } from "../mcp/langgraph-mcp.js";
 import { SystemMessage } from "@langchain/core/messages";
+import User from "../models/user.model.js";
 dotenv.config();
 
 const llm = new ChatGroq({
@@ -19,6 +20,19 @@ const llm = new ChatGroq({
 const client = new MongoClient(process.env.MONGODB_URI);
 const checkpointer = new MongoDBSaver({ client, dbName: "langgraph" });
 
+const limitMessageContext = (message,maxChar=4000)=>{
+   if(typeof message.content !== "string"){
+      return message
+   }
+   if(message.content.length<=maxChar){
+      return message
+   }
+   return{
+      ...message,
+      content: message.content.slice(0,4000) + `/n[content truncated]`
+   }
+}
+
 export const createAgentGraph = async (agent, userId) => {
 
    const mcpTools = await getMCPTools()
@@ -26,6 +40,7 @@ export const createAgentGraph = async (agent, userId) => {
 
    const llmWithTools = llm.bindTools(mcpTools)
    const agentName = agent.name?.trim() || "AutoMate AI"
+   const user= await User.findById(userId);
 
    const currentDateTime = new Intl.DateTimeFormat("en-IN", {
       timeZone: "Asia/Kolkata",
@@ -40,6 +55,7 @@ ${agent.instructions || "You are AutoMate AI, a helpful personal assistant."}
 
 AGENT IDENTITY:
 - Your name is ${JSON.stringify(agentName)}.
+- This is the user name ${JSON.stringify(user.name)}
 - If asked who you are, identify yourself by this name as the user's AI assistant.
 - Do not identify yourself as ChatGPT or as a different assistant.
 
@@ -137,7 +153,9 @@ GENERAL RULES:
    ])
 
    const chatNode = async (state) => {
-      const recentMessages=state.messages.slice(-4)
+      const recentMessages=state.messages.slice(-4).map((message)=>limitMessageContext(message))
+
+
       const response = await llmWithTools.invoke([
          new SystemMessage(systemPrompt),
          ...recentMessages
