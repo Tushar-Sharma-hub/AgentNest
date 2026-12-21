@@ -153,7 +153,7 @@ GENERAL RULES:
    ])
 
    const chatNode = async (state) => {
-      const recentMessages=state.messages.slice(-4).map((message)=>limitMessageContext(message))
+      const recentMessages=state.messages.slice(-10).map((message)=>limitMessageContext(message))
 
 
       const response = await llmWithTools.invoke([
