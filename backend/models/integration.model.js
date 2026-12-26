@@ -104,6 +104,6 @@ const integrationSchema = new mongoose.Schema(
   }
 );
 
-const Integration = mongoose.model("Integration",integrationSchema);
+const IntegrationConnection = mongoose.model("Integration",integrationSchema);
 
-export default Integration;
+export default IntegrationConnection;

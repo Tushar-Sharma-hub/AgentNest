@@ -8,6 +8,7 @@ import authRouter from "./routes/auth.route.js";
 import agentRouter from "./routes/agent.routes.js";
 import chatRouter from "./routes/chat.route.js";
 import { getMCPTools } from "./mcp/langgraph-mcp.js";
+import integrationRouter from "./routes/integration.route.js";
 
 const app = express();
 const PORT = process.env.PORT || 8000;
@@ -22,6 +23,7 @@ app.use(cookieParser()); // Add this line to parse cookies
 app.use("/api/auth", authRouter);
 app.use("/api/agents", agentRouter);
 app.use("/api/chat", chatRouter);
+app.use("/api/integrations",integrationRouter)
 
 app.listen(PORT, () => {
     connectDb();

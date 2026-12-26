@@ -5,7 +5,7 @@ import IntegrationConnection from "../models/integration.model.js";
 import {
   googleOAuthClient,
   GOOGLE_SCOPES,
-} from "../config/googleOAuth.js";
+} from "../configs/googleOAuth.js";
 
 import { encrypt } from "../configs/encrypt-decrypt.js";
 
@@ -134,7 +134,7 @@ export const googleCallback = async (req, res) => {
     await connection.save();
 
     return res.redirect(
-      `${process.env.FRONTEND_URL}/integration/?google=connected`
+      `${process.env.FRONTEND_URL}/integrations?google=connected`
     );
 
   } catch (error) {
@@ -266,7 +266,15 @@ export const instagramCallback = async (req, res) => {
       );
     }
 
-    const dynamicAccountId = instagramAccounts[0]
+    const dynamicAccountId = instagramAccounts[0]?.id;
+
+    if (!dynamicAccountId) {
+      console.error("Target Account payload lacks a valid unique object ID property.");
+
+      return res.status(400).json({
+        message: "Invalid payload layout from Meta graph mapping parameters."
+      });
+    }
 
     const profile = await axios.get(
       `https://graph.facebook.com/${INSTAGRAM_GRAPH_VERSION}/${dynamicAccountId}`,
@@ -282,7 +290,7 @@ export const instagramCallback = async (req, res) => {
     const filter = {
       userId: decoded.userId,
       provider: "instagram",
-      providerAccountId: profile.id,
+      providerAccountId: profile.data.id,
     };
 
     let connection = await IntegrationConnection.findOne(filter)
@@ -305,19 +313,16 @@ export const instagramCallback = async (req, res) => {
 
     connection.account = {
       ...connection.account?.toObject?.(),
-      username: profile.username,
-      displayName: profile.name || profile.username,
+      username: profile.data.username,
+      displayName: profile.data.name || profile.data.username,
     };
 
     connection.scopes = INSTAGRAM_SCOPES
 
-    if (tokens.access_token) {
+    if (userAccessToken) {
       connection.tokens.accessToken = encrypt(userAccessToken);
     }
-
-    if (tokens.expiry_date) {
-      connection.tokens.expiresAt = null
-    }
+    connection.tokens.expiresAt = null
 
     connection.status = "connected";
     connection.connectedAt = new Date();
@@ -325,7 +330,7 @@ export const instagramCallback = async (req, res) => {
     await connection.save();
 
     return res.redirect(
-      `${process.env.FRONTEND_URL}/integration/?instagram=connected`
+      `${process.env.FRONTEND_URL}/integrations?instagram=connected`
     );
 
   } catch (error) {
@@ -344,7 +349,7 @@ export const getIntegrations = async (req, res) => {
   try {
     const userId = req.user._id;
 
-    const integrations = await Integration.find({
+    const integrations = await IntegrationConnection.find({
       userId,
       status: "connected"
     }).select("-tokens");
@@ -361,16 +366,20 @@ export const getIntegrations = async (req, res) => {
       success: true,
       integrations: {
         gmail: {
-          connected: googleConnection.services.includes("gmail") || false,
-          email: googleConnection.account.email || null
+          connected: Boolean(googleConnection?.services?.includes("gmail")),
+          email: googleConnection?.account?.email || null
         },
-        google_calender: {
-          connected: googleConnection.services.includes("google_calender") || false,
-          email: googleConnection.account.email || null
+        google_calendar: {
+          connected: Boolean(
+            googleConnection?.services?.includes("google_calendar")
+          ),
+          email: googleConnection?.account?.email || null
         },
         instagram: {
-          connected: instagramConnection.services.includes("instagram") || false,
-          username: instagramConnection.account.username || null
+          connected: Boolean(
+            instagramConnection?.services?.includes("instagram")
+          ),
+          username: instagramConnection?.account?.username || null
         }
       }
     });
@@ -386,7 +395,7 @@ export const disconnectGoogle = async (req, res) => {
   try {
     const userId = req.user._id;
 
-    const connection = await Integration.findOne({
+    const connection = await IntegrationConnection.findOne({
       userId,
       provider: "google"
     });
@@ -397,7 +406,7 @@ export const disconnectGoogle = async (req, res) => {
       });
     }
 
-    await Integration.deleteOne({
+    await IntegrationConnection.deleteOne({
       userId,
       _id: connection._id
     });
@@ -417,7 +426,7 @@ export const disconnectInstagram = async (req, res) => {
   try {
     const userId = req.user._id;
 
-    const connection = await Integration.findOne({
+    const connection = await IntegrationConnection.findOne({
       userId,
       provider: "instagram"
     });
@@ -428,7 +437,7 @@ export const disconnectInstagram = async (req, res) => {
       });
     }
 
-    await Integration.deleteOne({
+    await IntegrationConnection.deleteOne({
       userId,
       _id: connection._id
     });

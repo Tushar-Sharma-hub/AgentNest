@@ -17,7 +17,13 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import api from "@/api";
+import {
+  connectGoogleApi,
+  connectInstagramApi,
+  disconnectGoogleApi,
+  disconnectInstagramApi,
+  fetchIntegrationsApi,
+} from "@/features/integration";
 
 const integrationList = [
   {
@@ -28,7 +34,7 @@ const integrationList = [
     provider: "google",
   },
   {
-    id: "googleCalendar",
+    id: "google_calendar",
     name: "Google Calendar",
     description: "Manage calendar events using your AI agent.",
     icon: CalendarDays,
@@ -55,9 +61,8 @@ export default function Integrations() {
     try {
       setError("");
 
-      const { data } = await api.get("/api/integrations");
-
-      setIntegrations(data.integrations || {});
+      const data = await fetchIntegrationsApi();
+      setIntegrations(data || {});
     } catch (err) {
       console.error("Failed to fetch integrations:", err);
 
@@ -98,31 +103,22 @@ export default function Integrations() {
       setError("");
       setSuccess("");
 
-      if (id === "gmail" || id === "googleCalendar") {
-        const { data } = await api.get(
-          "/api/integrations/google/connect"
-        );
+      const data =
+        id === "gmail" || id === "google_calendar"
+          ? await connectGoogleApi()
+          : id === "instagram"
+            ? await connectInstagramApi()
+            : null;
 
-        if (!data.success || !data.url) {
-          throw new Error("Google authorization URL not received.");
-        }
-
-        window.location.assign(data.url);
-        return;
+      if (!data) {
+        throw new Error("Unsupported integration.");
       }
 
-      if (id === "instagram") {
-        const { data } = await api.get(
-          "/api/integrations/instagram/auth"
-        );
-
-        if (!data.success || !data.url) {
-          throw new Error("Instagram authorization URL not received.");
-        }
-
-        window.location.assign(data.url);
-        return;
+      if (!data.success || !data.url) {
+        throw new Error("Authorization URL not received.");
       }
+
+      window.location.assign(data.url);
     } catch (err) {
       console.error("Integration connection failed:", err);
 
@@ -153,9 +149,9 @@ export default function Integrations() {
       setSuccess("");
 
       if (integration.provider === "google") {
-        await api.post("/api/integrations/google/disconnect");
+        await disconnectGoogleApi();
       } else if (integration.provider === "instagram") {
-        await api.post("/api/integrations/instagram/disconnect");
+        await disconnectInstagramApi();
       }
 
       setSuccess(`${integration.name} disconnected successfully.`);
