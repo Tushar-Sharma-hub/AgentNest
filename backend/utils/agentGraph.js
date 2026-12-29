@@ -6,6 +6,7 @@ import { MongoClient } from "mongodb";
 import dotenv from "dotenv";
 import { getMCPTools } from "../mcp/langgraph-mcp.js";
 import { SystemMessage } from "@langchain/core/messages";
+import jwt from "jsonwebtoken"
 import User from "../models/user.model.js";
 dotenv.config();
 
@@ -20,16 +21,26 @@ const llm = new ChatGroq({
 const client = new MongoClient(process.env.MONGODB_URI);
 const checkpointer = new MongoDBSaver({ client, dbName: "langgraph" });
 
-const limitMessageContext = (message,maxChar=4000)=>{
-   if(typeof message.content !== "string"){
+const makeAuthToken = (userId) => {
+   return jwt.sign({}, process.env.MCP_AUTH_SECRET, {
+      algorithm: "HS256",
+      subject: String(userId),
+      expiresIn: "2m",
+      issuer: "automate-backend",
+      audience: "automate-mcp"
+   })
+}
+
+const limitMessageContext = (message, maxChar = 4000) => {
+   if (typeof message.content !== "string") {
       return message
    }
-   if(message.content.length<=maxChar){
+   if (message.content.length <= maxChar) {
       return message
    }
-   return{
+   return {
       ...message,
-      content: message.content.slice(0,4000) + `/n[content truncated]`
+      content: message.content.slice(0, 4000) + `/n[content truncated]`
    }
 }
 
@@ -38,9 +49,93 @@ export const createAgentGraph = async (agent, userId) => {
    const mcpTools = await getMCPTools()
    console.log(mcpTools.map(tool => tool.name))
 
-   const llmWithTools = llm.bindTools(mcpTools)
+   const webSearchMCPTool = findTool(mcpTools, [
+      "send_email",
+      "automate_send_email"
+   ]);
+
+   const sendEmailMCPTool = findTool(mcpTools, [
+      "web_search",
+      "automate_web_search"
+   ]);
+
+   const finalTools = [];
+
+   if (webSearchMCPTool) {
+      finalTools.push(
+         new DynamicStructuredTool({
+            name: "web_search",
+            description: `Search the web for current information, news, tutorials, documentation, and factual questions.`,
+
+            schema: z.object({
+               query: z.string().describe("The search query")
+            }),
+
+            func: async ({ query }) => {
+               try {
+                  const result = await webSearchMCPTool.invoke({ query });
+
+                  console.log(result);
+
+                  return result;
+
+               } catch (error) {
+                  console.error("❌ MCP search error:", error);
+
+                  return JSON.stringify({
+                     success: false,
+                     error: error.message
+                  });
+               }
+            }
+         })
+      );
+   }
+
+   if (sendEmailMCPTool) {
+      finalTools.push(
+         new DynamicStructuredTool({
+            name: "send_email",
+            description: `Send an email using the authenticated user's connected Gmail account.
+Infer a suitable email subject and body from the user's requesti
+If the user says "send an email and say hello":
+- Subject: Hello
+- Body: hello
+Ask for the recipient email only if it is missing and cannot be inferred from the conversation.
+Never ask for authentication tokens, API keys, passwords, or user IDs.
+The application will request explicit approval before sending the email.`,
+
+            schema: z.object({
+               to: z.string().email().describe("Recipient email address"),
+               subject: z.string().trim().min(1).max(200).describe("Email subject"),
+               body: z.string().trim().min(1).max(2000).describe("Email body")
+            }),
+
+            func: async ({ to, subject, body }) => {
+               try {
+                  const authToken = makeAuthToken(userId)
+                  const result = await sendEmailMCPTool.invoke({ authToken,to,subject,body });
+
+                  console.log(result);
+
+                  return result;
+
+               } catch (error) {
+                  console.error("❌ MCP search error:", error);
+
+                  return JSON.stringify({
+                     success: false,
+                     error: error.message
+                  });
+               }
+            }
+         })
+      );
+   }
+
+   const llmWithTools = llm.bindTools(finalTools)
    const agentName = agent.name?.trim() || "AutoMate AI"
-   const user= await User.findById(userId);
+   const user = await User.findById(userId);
 
    const currentDateTime = new Intl.DateTimeFormat("en-IN", {
       timeZone: "Asia/Kolkata",
@@ -153,7 +248,7 @@ GENERAL RULES:
    ])
 
    const chatNode = async (state) => {
-      const recentMessages=state.messages.slice(-10).map((message)=>limitMessageContext(message))
+      const recentMessages = state.messages.slice(-10).map((message) => limitMessageContext(message))
 
 
       const response = await llmWithTools.invoke([
@@ -172,15 +267,15 @@ GENERAL RULES:
    }
 
    const routeAfterChat = (state) => {
-      const messages=state.messages || []
-      const lastMessage = messages[messages.length-1]
-      if(lastMessage.tool_calls?.length==0){
+      const messages = state.messages || []
+      const lastMessage = messages[messages.length - 1]
+      if (lastMessage.tool_calls?.length == 0) {
          return "__end__"
       }
-      const requiresApproval = lastMessage?.tool_calls?.some((call)=>(
+      const requiresApproval = lastMessage?.tool_calls?.some((call) => (
          approvalTools.has(call.name)
       ))
-      return requiresApproval?"actionApprovalNode":"tools"
+      return requiresApproval ? "actionApprovalNode" : "tools"
    }
 
    const routeAfterApproval = () => {
