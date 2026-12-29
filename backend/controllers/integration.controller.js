@@ -71,7 +71,7 @@ export const googleCallback = async (req, res) => {
     const { tokens } = await googleOAuthClient.getToken(code);
     googleOAuthClient.setCredentials(tokens);
 
-    const oauth2 = google.oauth2({ //user is authenticated we can now do things within acope using oauth2.
+    const oauth2 = google.oauth2({ //user is authenticated we can now do things within scope using oauth2.
       version: "v2",
       auth: googleOAuthClient,
     });
