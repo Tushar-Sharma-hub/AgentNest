@@ -382,6 +382,93 @@ This tool is read-only and does not require approval.
     }
 );
 
+server.registerTool( //list calendar events
+    "list_calendar_events",
+    {
+        description: `
+Retrieve events from the authenticated user's primary Google Calendar.
+
+Use get_current_time to resolve requests such as today or tomorrow.
+Provide timeMin and timeMax as ISO date-time strings with timezone offsets.
+For today's meetings, use the beginning and end of today in the user's timezone.
+For tomorrow's meetings, use the beginning and end of tomorrow.
+Return a maximum of 10 events by default.
+This tool only reads events; it does not modify them.
+`,
+        inputSchema: z.object({
+            authToken: z.string().min(1),
+            timeMin: z.string().datetime({ offset: true, }),
+            timeMax: z.string().datetime({ offset: true, }),
+            maxResults: z.number().int().min(1).max(50).default(10),
+        }),
+    },
+    async ({ authToken, timeMin, timeMax, maxResults }) => {
+        try {
+            const userId = verifyAuthToken(authToken);
+            const start = new Date(timeMin);
+            const end = new Date(timeMax);
+            if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+                return errorResponse(
+                    "Invalid calendar date range. The end must be later than the start."
+                );
+            }
+
+            const oauthClient = await getGoogleOauthClient(
+                userId,
+                "google_calendar"
+            );
+
+            const calendar = google.calendar({
+                version: "v3",
+                auth: oauthClient,
+            });
+
+            const response = await calendar.events.list({
+                calendarId: "primary",
+                timeMin: start.toISOString(),
+                timeMax: end.toISOString(),
+                maxResults,
+                singleEvents: true,
+                orderBy: "startTime",
+            });
+
+            const events = (response.data.items || []).map((event) => ({
+                id: event.id,
+                summary: event.summary || "(No title)",
+                description: event.description || "",
+                start: event.start?.dateTime || event.start?.date || null,
+                end: event.end?.dateTime || event.end?.date || null,
+                htmlLink: event.htmlLink || null,
+                status: event.status,
+            }));
+
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: JSON.stringify({
+                            success: true,
+                            count: events.length,
+                            events,
+                        }),
+                    },
+                ],
+            };
+        } catch (error) {
+            console.error(
+                "list_calendar_events failed:",
+                error.message
+            );
+
+            return errorResponse(
+                "Unable to retrieve calendar events. Check the Google Calendar connection and server logs."
+            );
+        }
+    }
+);
+
+
+
 const main = async () => {
     const transport = new StdioServerTransport()
     await server.connect(transport)

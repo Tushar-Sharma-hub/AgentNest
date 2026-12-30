@@ -64,6 +64,16 @@ export const createAgentGraph = async (agent, userId) => {
       "automate_create_calendar_event"
    ])
 
+   const listEmailsMCPTool = findTool(mcpTools, [
+      "list_emails",
+      "automate_list_emails"
+   ])
+
+   const listCalendarMCPTool = findTool(mcpTools, [
+      "list_calendar_events",
+      "automate_list_calendar_events"
+   ])
+
    const finalTools = [];
 
    if (webSearchMCPTool) {
@@ -139,7 +149,7 @@ The application will request explicit approval before sending the email.`,
    }
 
    if (createCalendarMCPTool) {
-      securedTools.push(
+      finalTools.push(
          new DynamicStructuredTool({
             name: "create_calendar_event",
 
@@ -161,40 +171,11 @@ The application requires explicit approval before creating an event.
 `,
 
             schema: z.object({
-               summary: z
-                  .string()
-                  .trim()
-                  .min(1)
-                  .max(200)
-                  .describe("Calendar event title"),
-
-               description: z
-                  .string()
-                  .trim()
-                  .max(5000)
-                  .optional()
-                  .describe("Event description"),
-
-               startDateTime: z
-                  .string()
-                  .datetime({ offset: true })
-                  .describe(
-                     "Event start in ISO 8601 with timezone offset"
-                  ),
-
-               endDateTime: z
-                  .string()
-                  .datetime({ offset: true })
-                  .describe(
-                     "Event end in ISO 8601 with timezone offset"
-                  ),
-
-               timeZone: z
-                  .string()
-                  .trim()
-                  .min(1)
-                  .default("Asia/Kolkata")
-                  .describe("IANA timezone"),
+               summary: z.string().trim().min(1).max(200).describe("Calendar event title"),
+               description: z.string().trim().max(5000).optional().describe("Event description"),
+               startDateTime: z.string().datetime({ offset: true }).describe("Event start in ISO 8601 with timezone offset"),
+               endDateTime: z.string().datetime({ offset: true }).describe("Event end in ISO 8601 with timezone offset"),
+               timeZone: z.string().trim().min(1).default("Asia/Kolkata").describe("IANA timezone"),
             }),
 
             func: async ({ summary, description, startDateTime, endDateTime, timeZone }) => {
@@ -215,6 +196,112 @@ The application requires explicit approval before creating an event.
                   });
                }
             }
+         })
+      );
+   }
+
+   if (listEmailsMCPTool) {
+      finalTools.push(
+         new DynamicStructuredTool({
+            name: "list_emails",
+
+            description: `
+Search or list emails from the authenticated user's connected Gmail.
+
+Examples:
+- Show my latest emails.
+- Show unread emails.
+- Find emails from a specific sender.
+- Find emails about an invoice.
+
+Use Gmail search syntax:
+- in:inbox
+- is:unread
+- from:someone@example.com
+- subject:invoice
+- newer_than:7d
+
+Rules:
+- For latest inbox emails, use "in:inbox".
+- For unread emails, use "is:unread".
+- Use maxResults 10 by default.
+- This is read-only and does not require approval.
+- Never invent email results.
+`,
+
+            schema: z.object({
+               query: z.string().trim().max(500).optional().default("").describe("Gmail search query"),
+               maxResults: z.number().int().min(1).max(25).optional().default(10).describe("Maximum number of emails"),
+            }),
+
+            func: async ({ query, maxResults }) => {
+               try {
+                  const authToken = makeAuthToken(userId);
+
+                  const result = await listEmailsMCPTool.invoke({ authToken, query, maxResults });
+
+                  console.log(result);
+
+                  return result;
+               } catch (error) {
+                  console.error("❌ MCP list emails error:", error);
+
+                  return JSON.stringify({
+                     success: false,
+                     error: error.message
+                  });
+               }
+            },
+         })
+      );
+   }
+
+   if (listCalendarMCPTool) {
+      finalTools.push(
+         new DynamicStructuredTool({
+            name: "list_calendar_events",
+
+            description: `
+Retrieve events from the authenticated user's primary Google Calendar.
+
+Examples:
+- "What are my meetings today?"
+- "Show tomorrow's events."
+- "What meetings do I have this week?"
+
+Infer the requested date range using Asia/Kolkata unless the user
+specifies another timezone.
+
+Use ISO 8601 date-time strings with explicit timezone offsets.
+Use maxResults 10 by default.
+
+This is a read-only action and does not require approval.
+`,
+
+            schema: z.object({
+               timeMin: z.string().datetime({ offset: true }).describe("Start of the requested date range"),
+               timeMax: z.string().datetime({ offset: true }).describe("End of the requested date range"),
+               maxResults: z.number().int().min(1).max(50).default(10),
+            }),
+
+            func: async ({ timeMin, timeMax, maxResults }) => {
+               try {
+                  const authToken = makeAuthToken(userId);
+
+                  const result = await listCalendarMCPTool.invoke({ authToken, timeMin, timeMax , maxResults });
+
+                  console.log(result);
+
+                  return result;
+               } catch (error) {
+                  console.error("❌ MCP list events error:", error);
+
+                  return JSON.stringify({
+                     success: false,
+                     error: error.message
+                  });
+               }
+            },
          })
       );
    }
