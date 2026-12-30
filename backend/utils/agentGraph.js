@@ -121,7 +121,7 @@ The application will request explicit approval before sending the email.`,
                   return result;
 
                } catch (error) {
-                  console.error("❌ MCP search error:", error);
+                  console.error("❌ MCP email send error:", error);
 
                   return JSON.stringify({
                      success: false,

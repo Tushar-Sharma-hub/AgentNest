@@ -120,7 +120,7 @@ server.registerTool( // send email tool
                 `Subject: ${encodedSubject}`,
                 "MIME-Version: 1.0",
                 "Content-Type: text/plain; charset=utf-8",
-                "Content-Transfer-Encoding: 7bit",
+                "Content-Transfer-Encoding: base64",
                 "",
                 Buffer.from(body, "utf8").toString("base64")
             ];
@@ -128,10 +128,7 @@ server.registerTool( // send email tool
             const rawEmail = emailLines.join("\r\n");
 
             const encodedMessage = Buffer.from(rawEmail, "utf8")
-                .toString("base64")
-                .replace(/\+/g, "-")
-                .replace(/\//g, "_")
-                .replace(/=+$/, "");
+                .toString("base64url")
 
             const response = await gmail.users.messages.send({
                 userId: "me",
