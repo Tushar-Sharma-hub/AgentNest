@@ -166,6 +166,222 @@ server.registerTool( // send email tool
     }
 )
 
+server.registerTool( // set calendar event
+    "create_calendar_event",
+    {
+        description: `
+Create an event in the authenticated user's primary Google Calendar.
+
+Resolve relative dates using the current date and timezone.
+Use a clear, concise event title.
+If the user does not specify a duration, use a 30-minute default.
+Use Asia/Kolkata as the default timezone unless the user's timezone is known.
+Do not invent a meeting time when it is missing.
+The backend must obtain authentication from its trusted JWT wrapper.
+Only execute after explicit user approval.
+`,
+        inputSchema: z.object({
+            authToken: z.string().min(1),
+
+            summary: z.string().trim().min(1).max(200),
+
+            description: z.string().trim().max(5000).optional(),
+
+            startDateTime: z.string().datetime({
+                offset: true,
+            }),
+
+            endDateTime: z.string().datetime({
+                offset: true,
+            }),
+
+            timeZone: z.string().trim().min(1).default("Asia/Kolkata"),
+        }),
+    },
+    async ({ authToken, summary, description, startDateTime, endDateTime, timeZone }) => {
+        try {
+            const userId = verifyAuthToken(authToken);
+
+            const start = new Date(startDateTime);
+            const end = new Date(endDateTime);
+
+            if (
+                Number.isNaN(start.getTime()) ||
+                Number.isNaN(end.getTime())
+            ) {
+                return errorResponse("Invalid event date or time.");
+            }
+
+            if (end <= start) {
+                return errorResponse(
+                    "The event end time must be later than its start time."
+                );
+            }
+
+            if (start <= new Date()) {
+                return errorResponse(
+                    "The event start time must be in the future."
+                );
+            }
+
+            const oauthClient = await getGoogleOauthClient(
+                userId,
+                "google_calendar"
+            );
+
+            const calendar = google.calendar({
+                version: "v3",
+                auth: oauthClient,
+            });
+
+            const response = await calendar.events.insert({
+                calendarId: "primary",
+                requestBody: {
+                    summary,
+                    ...(description ? { description } : {}),
+                    start: {
+                        dateTime: start.toISOString(),
+                        timeZone,
+                    },
+                    end: {
+                        dateTime: end.toISOString(),
+                        timeZone,
+                    },
+                },
+            });
+
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: JSON.stringify({
+                            success: true,
+                            message: "Calendar event created successfully.",
+                            event: {
+                                id: response.data.id,
+                                summary: response.data.summary,
+                                start: response.data.start,
+                                end: response.data.end,
+                                htmlLink: response.data.htmlLink,
+                            },
+                        }),
+                    },
+                ],
+            };
+        } catch (error) {
+            console.error(
+                "create_calendar_event failed:",
+                error.message
+            );
+
+            return errorResponse(
+                "Unable to create the calendar event. Check the Google Calendar connection and server logs."
+            );
+        }
+    }
+);
+
+server.registerTool( // list emails
+    "list_emails",
+    {
+        description: `
+List or search emails from the authenticated user's Gmail account.
+
+Examples:
+- Latest emails: query "in:inbox"
+- Unread emails: query "is:unread"
+- Emails from a sender: query "from:rahul@example.com"
+- Search by subject: query "subject:invoice"
+- Recent emails: query "newer_than:7d"
+- Search all mail: query "in:anywhere invoice"
+
+Returns message ID, sender, recipient, subject, date, snippet,
+thread ID and unread status.
+
+This tool is read-only and does not require approval.
+`,
+        inputSchema: z.object({
+            authToken: z.string().min(1),
+            query: z.string().trim().max(500).default("in:inbox"),
+            maxResults: z.number().int().min(1).max(25).default(10),
+        }),
+    },
+
+    async ({ authToken, query, maxResults }) => {
+        try {
+            const userId = verifyAuthToken(authToken);
+
+            const oauthClient = await getGoogleOauthClient(
+                userId,
+                "gmail"
+            );
+
+            const gmail = google.gmail({
+                version: "v1",
+                auth: oauthClient,
+            });
+
+            // Fetch matching email IDs.
+            const listResponse = await gmail.users.messages.list({
+                userId: "me",
+                q: query || "in:inbox",
+                maxResults,
+            });
+
+            const messageRefs = listResponse.data.messages || [];
+
+            // Fetch metadata for each matching email.
+            const emails = await Promise.all(
+                messageRefs.map(async (ref) => {
+                    const response = await gmail.users.messages.get({
+                        userId: "me",
+                        id: ref.id,
+                        format: "metadata",
+                        metadataHeaders: ["From", "To", "Subject", "Date",],
+                    });
+
+                    const message = response.data;
+                    const headers = message.payload?.headers || [];
+
+                    return {
+                        id: message.id,
+                        threadId: message.threadId,
+                        from: getHeader(headers, "From"),
+                        to: getHeader(headers, "To"),
+                        subject: getHeader(headers, "Subject") || "(No subject)",
+                        date: getHeader(headers, "Date"),
+                        snippet: message.snippet || "",
+                        unread: (message.labelIds || []).includes("UNREAD"),
+                    };
+                })
+            );
+
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: JSON.stringify({
+                            success: true,
+                            query: query || "in:inbox",
+                            count: emails.length,
+                            nextPageToken: listResponse.data.nextPageToken || null,
+                            emails,
+                        }),
+                    },
+                ],
+            };
+        } catch (error) {
+            console.error(
+                "list_emails failed:",
+                error.message
+            );
+            return errorResponse(
+                "Unable to list emails. Check the Gmail connection, read permissions, and server logs."
+            );
+        }
+    }
+);
+
 const main = async () => {
     const transport = new StdioServerTransport()
     await server.connect(transport)

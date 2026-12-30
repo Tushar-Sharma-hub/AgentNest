@@ -59,6 +59,11 @@ export const createAgentGraph = async (agent, userId) => {
       "automate_web_search"
    ]);
 
+   const createCalendarMCPTool = findTool(mcpTools, [
+      "create_calendar_event",
+      "automate_create_calendar_event"
+   ])
+
    const finalTools = [];
 
    if (webSearchMCPTool) {
@@ -114,7 +119,7 @@ The application will request explicit approval before sending the email.`,
             func: async ({ to, subject, body }) => {
                try {
                   const authToken = makeAuthToken(userId)
-                  const result = await sendEmailMCPTool.invoke({ authToken,to,subject,body });
+                  const result = await sendEmailMCPTool.invoke({ authToken, to, subject, body });
 
                   console.log(result);
 
@@ -122,6 +127,87 @@ The application will request explicit approval before sending the email.`,
 
                } catch (error) {
                   console.error("❌ MCP email send error:", error);
+
+                  return JSON.stringify({
+                     success: false,
+                     error: error.message
+                  });
+               }
+            }
+         })
+      );
+   }
+
+   if (createCalendarMCPTool) {
+      securedTools.push(
+         new DynamicStructuredTool({
+            name: "create_calendar_event",
+
+            description: `
+Create an event in the authenticated user's primary Google Calendar.
+
+Infer the title and description from the user's request.
+
+Date and time rules:
+- Interpret today, tomorrow, and weekday references using the current
+  date and time supplied in the conversation.
+- Default timezone: Asia/Kolkata.
+- If duration is missing, use 30 minutes.
+- Use ISO 8601 date-time strings with explicit timezone offsets.
+- If an essential meeting time is missing and cannot be inferred,
+  ask the user instead of inventing a time.
+
+The application requires explicit approval before creating an event.
+`,
+
+            schema: z.object({
+               summary: z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .max(200)
+                  .describe("Calendar event title"),
+
+               description: z
+                  .string()
+                  .trim()
+                  .max(5000)
+                  .optional()
+                  .describe("Event description"),
+
+               startDateTime: z
+                  .string()
+                  .datetime({ offset: true })
+                  .describe(
+                     "Event start in ISO 8601 with timezone offset"
+                  ),
+
+               endDateTime: z
+                  .string()
+                  .datetime({ offset: true })
+                  .describe(
+                     "Event end in ISO 8601 with timezone offset"
+                  ),
+
+               timeZone: z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .default("Asia/Kolkata")
+                  .describe("IANA timezone"),
+            }),
+
+            func: async ({ summary, description, startDateTime, endDateTime, timeZone }) => {
+               try {
+                  const authToken = makeAuthToken(userId)
+                  const result = await createCalendarMCPTool.invoke({ authToken, summary, description, startDateTime, endDateTime, timeZone });
+
+                  console.log(result);
+
+                  return result;
+
+               } catch (error) {
+                  console.error("❌ MCP calender error:", error);
 
                   return JSON.stringify({
                      success: false,
