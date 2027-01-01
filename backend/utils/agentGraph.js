@@ -31,6 +31,10 @@ const makeAuthToken = (userId) => {
    })
 }
 
+const generateCaption=(imageUrl)=>{
+   
+}
+
 const limitMessageContext = (message, maxChar = 4000) => {
    if (typeof message.content !== "string") {
       return message

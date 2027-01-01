@@ -467,6 +467,126 @@ This tool only reads events; it does not modify them.
     }
 );
 
+server.registerTool( //publish instagram 
+    "publish_instagram_post",
+    {
+        description: "Publish an image to the authenticates user's connected instagram account.",
+        inputSchema: z.object({
+            authToken: z.string().min(1),
+            imageUrl: z.string().url().refine((url) => url.startsWith("https://"), { message: "imageUrl must be a public HTTPS URL.", }),
+
+            caption: z.string().trim().max(2200).optional(),
+
+            topic: z.string().trim().max(300).optional(),
+
+            imageDescription: z.string().trim().max(1000).optional(),
+
+            hashtags: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
+        }),
+    },
+    async ({ authToken, imageUrl, caption, topic, imageDescription, hashtags = [], }) => {
+        try {
+            const userId = verifyAuthToken(authToken);
+            await connectDb()
+            const integration = await IntegrationConnection.findOne({
+                userId,
+                provider: "instagram",
+                services: "instagram",
+                status: "connected"
+            }).select("+tokens.accessToken providerAccountId account.username tokens.expiresAt")
+            if (!integration.tokens?.accessToken || !integration.providerAccountId) {
+                throw new Error(`Instagram ${requiredService} is not connected or its access token is unavailable.`)
+            }
+            const access_token = decrypt(integration?.tokens?.accessToken)
+            const graphVersion = process.env.INSTAGRAM_GRAPH_VERSION
+            const graphUrl = `https://graph.facebook.com/${graphVersion}`;
+            const response = await axios.post(
+                `${graphUrl}/${integration.providerAccountId}/media`,
+                null,
+                {
+                    params: {
+                        image_url: imageUrl,
+                        caption,
+                        access_token
+                    }
+                }
+            );
+
+            console.log("insta response", response);
+
+            const creationId = response.data?.id;
+
+            let isReady = false;
+
+            for (let attempt = 0; attempt < 10; attempt++) {
+                const statusResponse = await axios.post(
+                    `${graphUrl}/${creationId}`,
+                    null,
+                    {
+                        params: {
+                            fields: "status_code",
+                            access_token
+                        }
+                    }
+                );
+
+                if (statusResponse.data?.status_code === "FINISHED") {
+                    isReady = true;
+                    break;
+                }
+
+                await new Promise((r) => setTimeout(r, 3000));
+            }
+
+            if (!isReady) {
+                return {
+                    content: [
+                        {
+                            type: "text",
+                            text: "Instagram media processing timeout."
+                        }
+                    ]
+                };
+            }
+
+            const publishResponse = await axios.post(
+                `${graphUrl}/${integration.providerAccountId}/media_publish`,
+                null,
+                {
+                    params: {
+                        creation_id: creationId,
+                        access_token
+                    }
+                }
+            );
+
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: JSON.stringify({
+                            success: true,
+                            mediaId: publishResponse.data?.id,
+                            caption
+                        })
+                    }
+                ]
+            };
+        } catch (error) {
+            console.log(error);
+
+            return {
+                content: [
+                    {
+                        type: "text",
+                        text: `instagram publishing failed ${error.message}`
+                    }
+                ]
+            };
+        }
+    }
+);
+
 
 
 const main = async () => {
